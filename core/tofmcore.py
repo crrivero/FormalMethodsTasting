@@ -1581,3 +1581,80 @@ def plot_isomorphism(G, H, f, m, G_pos=None, H_pos=None):
     plt.gca().add_patch(arrow)
 
   plt.show()
+
+########################################
+# DFAs (DFA-EQUIVALENCE-core)
+########################################
+
+# A DFA is a plain Python dict with keys
+#   'states'   : list of states (ints)
+#   'alphabet' : list of symbols (one-character strings), in the order that
+#                maps them to 0, 1, 2, ...
+#   'start'    : the start state
+#   'accept'   : list of accepting states
+#   'delta'    : dict mapping (state, symbol) -> state
+# This is the shape DFA-EQUIVALENCE-core builds by hand in the notebook.
+
+def draw_dfa( dfa, run=None, name='DFA' ):
+  """
+  Draws a DFA as a state diagram using graphviz.
+  Accepting states are double circles; an arrow from nowhere marks the start.
+  Parallel transitions between the same two states are merged into one arrow
+  labelled with all of their symbols.
+
+  If run is a list of states (as returned by run_from_model), the states it
+  visits are shaded and the transitions it takes are drawn thick and blue.
+  """
+  dot = Digraph( name )
+  dot.attr( rankdir='LR', nodesep='0.5', ranksep='0.6' )
+  dot.attr( 'node', fontname='Liberation Serif', fontsize='18' )
+  dot.attr( 'edge', fontname='Liberation Serif', fontsize='16' )
+
+  visited = set( run ) if run else set()
+  taken = set()
+  if run:
+    for i in range( len( run ) - 1 ):
+      taken.add( ( run[i], run[i+1] ) )
+
+  dot.node( '__start', shape='none', label='' )
+  for q in dfa['states']:
+    attrs = { 'shape': 'doublecircle' if q in dfa['accept'] else 'circle' }
+    if q in visited:
+      attrs.update( style='filled', fillcolor='lightblue' )
+    dot.node( str( q ), label=str( q ), **attrs )
+  dot.edge( '__start', str( dfa['start'] ) )
+
+  labels = {}
+  for ( q, c ), t in dfa['delta'].items():
+    labels.setdefault( ( q, t ), [] ).append( str( c ) )
+  for ( q, t ), symbols in labels.items():
+    attrs = { 'label': ', '.join( symbols ) }
+    if ( q, t ) in taken:
+      attrs.update( penwidth='3', color='steelblue', fontcolor='steelblue' )
+    dot.edge( str( q ), str( t ), **attrs )
+
+  IPython.display.display( dot )
+
+
+def string_from_model( m, w, alphabet ):
+  """
+  Reads the string chosen by a model. w is the list of Z3 Int variables holding
+  the symbol at each position (0 for alphabet[0], 1 for alphabet[1], ...).
+  Returns a Python string such as 'aba'; the empty list gives ''.
+  """
+  symbols = []
+  for x in w:
+    symbols.append( alphabet[ m.eval( x, model_completion=True ).as_long() ] )
+  return ''.join( symbols )
+
+
+def run_from_model( m, q ):
+  """
+  Reads the sequence of states a DFA passes through. q is the list of Z3 Int
+  variables holding the state after 0, 1, 2, ... symbols. Returns a list of
+  Python ints, suitable for the run argument of draw_dfa.
+  """
+  states = []
+  for x in q:
+    states.append( m.eval( x, model_completion=True ).as_long() )
+  return states
